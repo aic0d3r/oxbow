@@ -346,7 +346,8 @@ public final class Hiders {
     }
 
     /**
-     * Gives the inbox header's New message button a long-press that toggles Ghost mode. The tab
+     * Gives the inbox header's New message button a long-press that toggles Ghost mode (or, with a
+     * read receipt held back, asks whether to mark the last chat read instead). The tab
      * is not usable for it: long-pressing Messages opens settings. The button has no id and a
      * translated description, so it is the child of the header's end-button row. The listener
      * is installed once per view and checks the setting at press time.
@@ -373,11 +374,15 @@ public final class Hiders {
             if (button.hasOnLongClickListeners()) return;
             button.setOnLongClickListener(v -> {
                 if (!Config.isGhostShortcut()) return false;
-                boolean on = Config.toggleGhostMode();
                 v.performHapticFeedback(Build.VERSION.SDK_INT >= 30
                         ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.VIRTUAL_KEY);
-                Toast.makeText(v.getContext(), on ? "Ghost mode on" : "Ghost mode off",
-                        Toast.LENGTH_SHORT).show();
+                Runnable toggle = () -> {
+                    boolean on = Config.toggleGhostMode();
+                    Toast.makeText(v.getContext(), on ? "Ghost mode on" : "Ghost mode off",
+                            Toast.LENGTH_SHORT).show();
+                };
+                // A read receipt held back: offer to send just that one, next to the switch.
+                if (!Ghost.hasHeldReceipt() || !Ghost.showShortcutMenu(v.getContext(), toggle)) toggle.run();
                 return true;
             });
         }

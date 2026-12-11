@@ -89,7 +89,7 @@ Long-press the **Home** tab to open Oxbow settings (or long-press **Messages** w
 | Copy caption | Tap Copy caption beside Download in post and Reel `⋯` menus | `Default: on` |
 | HD profile pictures | Long-press a profile avatar to save full resolution; a short tap opens Instagram's preview | `Default: on` |
 | Tracker-free links | Strips `igsh`, `utm_*`, `obrf`, and tracking parameters when copying or sharing links | `Default: on` |
-| Ghost mode | Disables story seen status, DM read receipts, typing indicators, and disappearing-media screenshot alerts (long-press **New message** to toggle all four) | `Default: off` |
+| Ghost mode | Disables story seen status, DM read receipts, typing indicators, and disappearing-media screenshot alerts (long-press **New message** to toggle all four). **Mark as seen** in a story's `⋯` menu reports just that story; with a receipt held back, long-pressing **New message** also offers **Mark last chat as read** | `Default: off` |
 
 Downloads use media the app has already loaded, so Oxbow sends no extra requests to Instagram. Re-downloading an item writes `name-1.jpg` through Android's DownloadManager.
 

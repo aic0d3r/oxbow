@@ -1549,8 +1549,8 @@ public final class Settings {
         if (key.equals("copy_caption")) return "Copy caption in the ⋯ menu of posts and reels.";
         if (key.equals("download_all_slides")) return "Posts with several photos or videos save all of them. Off: hold Download to save all once.";
         if (key.equals("clean_links")) return "Remove tracking (igsh, utm) from links you copy or share.";
-        if (key.equals("ghost_story_seen")) return "Watch stories without appearing in the viewer list.";
-        if (key.equals("ghost_dm_seen")) return "Chats you open stay unread for the sender. They clear for you.";
+        if (key.equals("ghost_story_seen")) return "Watch stories without appearing in the viewer list. Mark as seen in a story's menu reports just that one.";
+        if (key.equals("ghost_dm_seen")) return "Chats you open stay unread for the sender. They clear for you. Hold New message to mark the last chat read.";
         if (key.equals("ghost_typing")) return "Others don't see “typing…” while you write.";
         if (key.equals("ghost_screenshot")) return "Don't tell people when you screenshot their disappearing photo or video. Screens Instagram blocks screenshots on allow them too.";
         if (key.equals("ghost_shortcut")) return "Hold New message in the inbox to switch all four on or off.";
