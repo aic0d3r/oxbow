@@ -3,6 +3,9 @@ package com.feurstagram.patches.privacy
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.util.smali.ExternalLabel
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.util.getReference
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -17,9 +20,11 @@ import com.feurstagram.patches.shared.CONFIG_CLASS
 import com.feurstagram.patches.shared.Constants.COMPATIBILITY_INSTAGRAM
 import com.feurstagram.patches.shared.Constants.EXTENSION
 import com.feurstagram.patches.shared.branchesToEntry
+import com.feurstagram.patches.shared.freeLocals
 import com.feurstagram.patches.shared.loadsString
 import com.feurstagram.patches.shared.holdReceipt
 import com.feurstagram.patches.shared.rememberStringsIf
+import com.feurstagram.patches.shared.returnConstant
 import com.feurstagram.patches.shared.returnEarlyIf
 import com.feurstagram.patches.shared.returnTrueIf
 
@@ -60,6 +65,20 @@ internal object DmThreadSeenQueueFingerprint : Fingerprint(
 
 private const val USER_SESSION = "Lcom/instagram/common/session/UserSession;"
 private const val TEXT = "Ljava/lang/String;"
+
+private const val GHOST_CLASS = "Lcom/feurstagram/extension/Ghost;"
+
+// Extension stubs the patch fills in with the obfuscated names "Mark as seen" / "Mark as read"
+// call back into (both are found by shape here, so their names change every release).
+internal object StorySendNameFingerprint : Fingerprint(
+    definingClass = GHOST_CLASS,
+    name = "storySendMethod",
+)
+
+internal object DmReceiptNameFingerprint : Fingerprint(
+    definingClass = GHOST_CLASS,
+    name = "dmReceiptMethod",
+)
 
 /**
  * The chat summary's answer whether a chat shows unread: it asks itself at least one no-argument
@@ -149,13 +168,35 @@ val ghostModePatch = bytecodePatch(
 
     execute {
         // Stories: never even build the request (the network block in Block.java is the backstop).
+        // Ghost.holdStorySeen also remembers what it held, so "Mark as seen" in a story's menu can
+        // later let one story through, narrowed out of the held state.
         val stateType = PendingStorySeenStateFingerprint.classDef.type
         val send = PendingStorySeenStoreFingerprint.classDef.methods.singleOrNull {
             it.returnType == "V" && it.parameterTypes.map(CharSequence::toString) == listOf(stateType)
         } ?: throw PatchException("Story seen store: no single send(state) method")
-        mutableClassDefBy(PendingStorySeenStoreFingerprint.classDef).methods
+        val sendMethod = mutableClassDefBy(PendingStorySeenStoreFingerprint.classDef).methods
             .first { it.name == send.name && it.parameterTypes == send.parameterTypes }
-            .returnEarlyIf("isStorySeenHidden")
+        if (!AccessFlags.STATIC.isSet(sendMethod.accessFlags) && sendMethod.freeLocals() >= 2 &&
+            !sendMethod.branchesToEntry()
+        ) {
+            sendMethod.addInstructionsWithLabels(
+                0,
+                """
+                    move-object/from16 v0, p0
+                    move-object/from16 v1, p1
+                    invoke-static { v0, v1 }, $GHOST_CLASS->holdStorySeen(Ljava/lang/Object;Ljava/lang/Object;)Z
+                    move-result v0
+                    if-eqz v0, :instagram
+                    return-void
+                """,
+                ExternalLabel("instagram", sendMethod.getInstruction(0)),
+            )
+            StorySendNameFingerprint.method.returnConstant(sendMethod.name)
+        } else {
+            // No room for the remembering hook: Ghost mode as before, without "Mark as seen"
+            // (its row only shows once the name above is filled in).
+            sendMethod.returnEarlyIf("isStorySeenHidden")
+        }
         StoriesViewInfoFingerprint.method.returnEarlyIf("isStorySeenHidden", "const-string v0, \"[]\"\nreturn-object v0")
 
         // Skipping the request alone leaves the queued receipt unfinished, and Instagram clears
@@ -166,10 +207,34 @@ val ghostModePatch = bytecodePatch(
             it.returnType == "V" && !AccessFlags.STATIC.isSet(it.accessFlags) &&
                 it.parameterTypes.size == 2 && it.parameterTypes[1].toString() == "Ljava/lang/String;"
         } ?: throw PatchException("Receipt callback: no single completion taking (Object, String)")
-        receipt.holdReceipt(
-            "isDmSeenHidden",
-            "${done.definingClass}->${done.name}(${done.parameterTypes.joinToString("")})V",
-        )
+        val complete = "${done.definingClass}->${done.name}(${done.parameterTypes.joinToString("")})V"
+        // Ghost.holdDmReceipt keeps the held receipt, so "Mark last chat as read" (New message
+        // long-press) can replay it into this same sender. It takes every argument as an Object,
+        // so a primitive parameter, or too few registers, keeps the plain hold without replay.
+        val objectsOnly = receipt.parameterTypes.all { it.startsWith("L") || it.startsWith("[") }
+        if (objectsOnly && receipt.freeLocals() >= 4 && !receipt.branchesToEntry()) {
+            receipt.addInstructionsWithLabels(
+                0,
+                """
+                    move-object/from16 v0, p0
+                    move-object/from16 v1, p1
+                    move-object/from16 v2, p2
+                    move-object/from16 v3, p3
+                    invoke-static { v0, v1, v2, v3 }, $GHOST_CLASS->holdDmReceipt(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
+                    move-result v0
+                    if-eqz v0, :instagram
+                    const/4 v2, 0x0
+                    const/4 v3, 0x0
+                    move-object/from16 v1, p2
+                    invoke-interface { v1, v2, v3 }, $complete
+                    return-void
+                """,
+                ExternalLabel("instagram", receipt.getInstruction(0)),
+            )
+            DmReceiptNameFingerprint.method.returnConstant(receipt.name)
+        } else {
+            receipt.holdReceipt("isDmSeenHidden", complete)
+        }
 
         // Instagram rebuilds the inbox from the server, which never hears about these receipts, so
         // a ghosted chat comes back unread after a sync. Keep what you read locally here...

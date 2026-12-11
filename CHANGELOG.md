@@ -4,6 +4,17 @@ All notable changes to Oxbow are documented in this file. Oxbow is a fork of
 [FeurStagram](https://github.com/jean-voila/FeurStagram); its history before the fork is
 kept below, unchanged.
 
+## Unreleased
+
+### Added
+- **Ghost mode, one item at a time.** With *Don't mark stories as seen* on, a story's `⋯` menu has
+  **Mark as seen**: it reports only the story on screen. Ghost mode holds back every story you
+  watched, so the held report is first narrowed to that one story and sent only when nothing else
+  is left in it; if Instagram hasn't reported the story yet, it goes out with Instagram's next
+  report. With *Don't send read receipts* on and a receipt held back, long-pressing **New
+  message** offers **Mark last chat as read**, which sends that chat's receipt and nothing else.
+  The rest stays held back either way.
+
 ## Oxbow v456-1-0-56-78, patch bundle 1.3.5
 
 ### Fixed

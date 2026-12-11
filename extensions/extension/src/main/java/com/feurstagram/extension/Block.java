@@ -119,8 +119,12 @@ public final class Block {
         if (Config.isAdsBlocked() && containsAny(path, ADS)) throw blocked();
 
         // --- Oxbow ---
-        // Story views are reported here (v2); a blocked report is dropped, not retried.
-        if (Config.isStorySeenHidden() && path.contains("/api/v2/media/seen/")) throw blocked();
+        // Story views are reported here (v2); a blocked report is dropped, not retried. One report
+        // passes right after Ghost.markStorySeen let a state narrowed to a single story through.
+        if (Config.isStorySeenHidden() && path.contains("/api/v2/media/seen/")
+                && !Ghost.takeStorySeenPass()) {
+            throw blocked();
+        }
         if (Config.isCommentsBlocked() && path.contains("/api/v1/media/")
                 && (path.contains("/comments/") || path.contains("/stream_comments/"))) {
             throw blocked();

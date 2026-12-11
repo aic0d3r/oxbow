@@ -130,18 +130,28 @@ public final class Download {
         return label != null && storyLabel().contentEquals(label);
     }
 
-    /** Hook: appends our label to a story menu's label list. */
+    /** Hook: appends our labels (Download; Ghost mode's Mark as seen) to a story menu's label list. */
     public static CharSequence[] addStoryItem(CharSequence[] labels) {
-        if (labels == null || !Config.isDownloadEnabled()) return labels;
-        for (CharSequence l : labels) if (isStoryLabel(l)) return labels;
-        CharSequence[] out = java.util.Arrays.copyOf(labels, labels.length + 1);
-        out[labels.length] = storyLabel();
+        if (labels == null) return null;
+        CharSequence[] out = labels;
+        if (Config.isDownloadEnabled()) out = withLabel(out, storyLabel());
+        if (Ghost.showsStoryRow()) out = withLabel(out, Ghost.STORY_LABEL);
         return out;
     }
 
-    /** Hook: Instagram's native download icon for our row, 0 to let Instagram decide. */
+    private static CharSequence[] withLabel(CharSequence[] labels, CharSequence label) {
+        for (CharSequence l : labels) if (l != null && l.toString().contentEquals(label)) return labels;
+        CharSequence[] out = java.util.Arrays.copyOf(labels, labels.length + 1);
+        out[labels.length] = label;
+        return out;
+    }
+
+    /** Hook: Instagram's native icon for our rows, 0 to let Instagram decide. */
     public static int storyIcon(CharSequence label) {
-        return isStoryLabel(label) ? iconOf("DOWNLOAD") : 0;
+        if (isStoryLabel(label)) return iconOf("DOWNLOAD");
+        // shortcut: borrows the "See more" option's icon; Instagram has no "seen" option of its own.
+        if (Ghost.isStoryLabel(label)) return iconOf("SEE_MORE");
+        return 0;
     }
 
     private static int iconOf(String name) {
@@ -157,7 +167,9 @@ public final class Download {
 
     /** Hook: true when the tapped story row is ours (then it is handled here). */
     public static boolean storyClick(Object helper, CharSequence label) {
-        if (!isStoryLabel(label)) return false;
+        boolean download = isStoryLabel(label);
+        boolean seen = !download && Ghost.isStoryLabel(label);
+        if (!download && !seen) return false;
         Context context = null;
         Object media = null;
         try {
@@ -181,7 +193,8 @@ public final class Download {
             Log.w(TAG, "story lookup failed", t);
         }
         if (context == null) context = Config.getAppContext();
-        if (media == null) toast(context, "Couldn't download this story");
+        if (seen) Ghost.markStorySeen(context, media);
+        else if (media == null) toast(context, "Couldn't download this story");
         else download(context, media, -1);
         return true;
     }
