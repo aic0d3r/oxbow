@@ -42,6 +42,19 @@ public final class Download {
         return 0;
     }
 
+    /** Media / UserCache / User class names (obfuscated on 458+); rewritten at patch time. */
+    static String mediaClassName() {
+        return "com.instagram.feed.media.Media";
+    }
+
+    static String userCacheClassName() {
+        return "com.instagram.user.model.UserCache";
+    }
+
+    static String userClassName() {
+        return "com.instagram.user.model.User";
+    }
+
     /**
      * Hook, called while Instagram builds a post's overflow options: adds its native DOWNLOAD
      * option (own icon, own label) through Instagram's own row adder, found by shape:
@@ -168,8 +181,9 @@ public final class Download {
                 } else if (media == null && f.getType().getName().equals("com.instagram.model.reels.ReelItem")) {
                     Object item = f.get(helper);
                     // The story's own media is ReelItem's final Media field.
+                    String mediaClass = mediaClassName();
                     for (Field m : item == null ? new Field[0] : item.getClass().getDeclaredFields()) {
-                        if (m.getType().getName().equals("com.instagram.feed.media.Media")
+                        if (m.getType().getName().equals(mediaClass)
                                 && java.lang.reflect.Modifier.isFinal(m.getModifiers())) {
                             m.setAccessible(true);
                             media = m.get(item);
@@ -274,12 +288,25 @@ public final class Download {
         try {
             Context context = null;
             Object media = null;
+            String mediaClass = mediaClassName();
             for (Field f : helper.getClass().getDeclaredFields()) {
                 f.setAccessible(true);
                 if (context == null && android.app.Activity.class.isAssignableFrom(f.getType())) {
                     context = (Context) f.get(helper);
-                } else if (media == null && f.getType().getName().equals("com.instagram.feed.media.Media")) {
+                } else if (media == null && f.getType().getName().equals(mediaClass)) {
                     media = f.get(helper);
+                }
+            }
+            if (media == null) {
+                for (Method m : helper.getClass().getDeclaredMethods()) {
+                    if (java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                            && m.getReturnType().getName().equals(mediaClass)
+                            && m.getParameterTypes().length == 1
+                            && m.getParameterTypes()[0] == helper.getClass()) {
+                        m.setAccessible(true);
+                        media = m.invoke(null, helper);
+                        break;
+                    }
                 }
             }
             if (context == null || media == null) return;
@@ -376,8 +403,8 @@ public final class Download {
     /** UserCache.forSession(session).get(userId), found by shape: the map holding User values. */
     private static Object cachedUser(Object session, String userId) throws Exception {
         ClassLoader cl = session.getClass().getClassLoader();
-        Class<?> cacheClass = Class.forName("com.instagram.user.model.UserCache", false, cl);
-        Class<?> userClass = Class.forName("com.instagram.user.model.User", false, cl);
+        Class<?> cacheClass = Class.forName(userCacheClassName(), false, cl);
+        Class<?> userClass = Class.forName(userClassName(), false, cl);
         Object cache = null;
         for (Method m : cacheClass.getDeclaredMethods()) {
             if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && m.getReturnType() == cacheClass
@@ -418,6 +445,29 @@ public final class Download {
             }
         } catch (Throwable ignored) {
         }
+        if (best == null) {
+            try {
+                // 458 inlined User's getters into direct field reads on its backing data object.
+                for (Field f : user.getClass().getDeclaredFields()) {
+                    if (f.getType().isPrimitive() || f.getType().getName().startsWith("java.")) continue;
+                    f.setAccessible(true);
+                    Object holder = f.get(user);
+                    if (holder == null) continue;
+                    for (Field hf : holder.getClass().getDeclaredFields()) {
+                        if (!hf.getType().getName().equals("com.instagram.api.schemas.ProfilePicUrlInfo")) continue;
+                        hf.setAccessible(true);
+                        Object info = hf.get(holder);
+                        if (info == null) continue;
+                        best = (String) info.getClass().getMethod("getUrl").invoke(info);
+                        Object w = info.getClass().getMethod("getWidth").invoke(info);
+                        bestWidth = w instanceof Number ? ((Number) w).intValue() : 0;
+                        break;
+                    }
+                    if (best != null) break;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         try {
             Node node = Node.of(user);
             if (node != null) {
@@ -430,16 +480,8 @@ public final class Download {
                 }
                 Node info = best == null ? node.tree("hd_profile_pic_url_info") : null;
                 if (info != null) best = info.string("url");
-                // The hd field can carry a small variant (seen on Instagram 453), so when what
-                // came back is below 1080, upgrade the regular avatar's CDN size segment
-                // instead of saving whatever the tree handed over.
-                if (bestWidth < 1080) {
-                    String small = node.string("profile_pic_url");
-                    if (small != null) {
-                        best = small.replaceAll("/s\\d+x\\d+/", "/s1080x1080/")
-                            .replaceAll("stp=([^&]*?)s\\d+x\\d+", "stp=$1s1080x1080");
-                    }
-                }
+                // Never rewrite size segments on Meta CDN URLs: stp/path are HMAC-signed (oh=...) and tampering returns 403.
+                if (best == null) best = node.string("profile_pic_url");
             }
         } catch (Throwable ignored) {
         }

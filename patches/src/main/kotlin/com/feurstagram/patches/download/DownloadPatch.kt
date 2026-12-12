@@ -146,10 +146,31 @@ internal object LabelResFingerprint : Fingerprint(
     name = "labelRes",
 )
 
+internal object MediaClassNameFingerprint : Fingerprint(
+    definingClass = DOWNLOAD_CLASS,
+    name = "mediaClassName",
+)
+
+internal object UserCacheClassNameFingerprint : Fingerprint(
+    definingClass = DOWNLOAD_CLASS,
+    name = "userCacheClassName",
+)
+
+internal object UserClassNameFingerprint : Fingerprint(
+    definingClass = DOWNLOAD_CLASS,
+    name = "userClassName",
+)
+
+internal object UserCacheFingerprint : Fingerprint(
+    strings = listOf("UserCache getOrPut called with empty String"),
+)
+
 internal object CarouselGetterNameFingerprint : Fingerprint(
     definingClass = DOWNLOAD_CLASS,
     name = "carouselGetter",
 )
+
+private fun String.toJavaClassName() = removePrefix("L").removeSuffix(";").replace('/', '.')
 
 // Media's carousel_media getter (457 and earlier): List(), reading the tree field by hashCode.
 private fun mediaCarouselGetterFingerprint(mediaType: String) = Fingerprint(
@@ -263,8 +284,27 @@ val downloadPatch = bytecodePatch(
             LabelResFingerprint.method.addInstructions(0, "const v0, $labelRes\nreturn v0")
         }
 
-        // Tell the extension how to reach carousel slides as full Media objects.
+        // Tell the extension how to reach carousel slides as full Media objects, plus the
+        // runtime names of Media / UserCache / User (obfuscated from 458 on).
         val mediaType = MediaModelFingerprint.method.returnType
+        MediaClassNameFingerprint.method.addInstructions(
+            0,
+            "const-string v0, \"${mediaType.toJavaClassName()}\"\nreturn-object v0",
+        )
+        val userCache = UserCacheFingerprint.classDef
+        val userType = userCache.methods.firstOrNull {
+            !AccessFlags.STATIC.isSet(it.accessFlags) &&
+                it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;") &&
+                it.returnType.startsWith("L") && !it.returnType.startsWith("Ljava/")
+        }?.returnType ?: throw PatchException("UserCache: User type not found")
+        UserCacheClassNameFingerprint.method.addInstructions(
+            0,
+            "const-string v0, \"${userCache.type.toJavaClassName()}\"\nreturn-object v0",
+        )
+        UserClassNameFingerprint.method.addInstructions(
+            0,
+            "const-string v0, \"${userType.toJavaClassName()}\"\nreturn-object v0",
+        )
         val carouselAccessor = mediaCarouselGetterFingerprint(mediaType).methodOrNull?.name ?: run {
             val insns = mediaCarouselSetterFingerprint(mediaType).method.implementation?.instructions.orEmpty()
             val holder = insns.firstNotNullOfOrNull { insn ->
@@ -352,7 +392,9 @@ val downloadPatch = bytecodePatch(
                     r.name == "getUserId" && r.parameterTypes.isEmpty() && r.returnType == "Ljava/lang/String;"
                 } == true
             } ?: throw PatchException("Avatar long-press: no getUserId call")
-            val invoke = if (getUserId.opcode == Opcode.INVOKE_INTERFACE) "invoke-interface" else "invoke-virtual"
+            val invoke = if (getUserId.opcode == Opcode.INVOKE_INTERFACE ||
+                getUserId.opcode == Opcode.INVOKE_INTERFACE_RANGE
+            ) "invoke-interface" else "invoke-virtual"
             val sessionField = classDefBy(definingClass).fields.singleOrNull {
                 it.type == "Lcom/instagram/common/session/UserSession;"
             } ?: throw PatchException("Avatar long-press: no single UserSession field")
