@@ -494,8 +494,20 @@ public final class Download {
      */
     private static List<Node> carouselOf(Object media) throws Exception {
         List<Node> out = new ArrayList<>();
-        if (carouselGetter() == null) return out;
-        Object slides = media.getClass().getMethod(carouselGetter()).invoke(media);
+        String accessor = carouselGetter();
+        if (accessor == null) return out;
+        Object slides;
+        if (accessor.indexOf('.') >= 0) {
+            slides = media;
+            for (String field : accessor.split("\\.")) {
+                if (slides == null) break;
+                Field f = slides.getClass().getDeclaredField(field);
+                f.setAccessible(true);
+                slides = f.get(slides);
+            }
+        } else {
+            slides = media.getClass().getMethod(accessor).invoke(media);
+        }
         if (slides instanceof List) {
             for (Object slide : (List<?>) slides) {
                 Node node = slide == null ? null : Node.of(slide);

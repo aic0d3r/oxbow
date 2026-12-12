@@ -149,9 +149,15 @@ val ghostModePatch = bytecodePatch(
 
     execute {
         // Stories: never even build the request (the network block in Block.java is the backstop).
-        val stateType = PendingStorySeenStateFingerprint.classDef.type
-        val send = PendingStorySeenStoreFingerprint.classDef.methods.singleOrNull {
-            it.returnType == "V" && it.parameterTypes.map(CharSequence::toString) == listOf(stateType)
+        val stateBuild = PendingStorySeenStateFingerprint.method
+        val stateType = stateBuild.definingClass
+        val send = PendingStorySeenStoreFingerprint.classDef.methods.singleOrNull { method ->
+            method.returnType == "V" && method.parameterTypes.map(CharSequence::toString) == listOf(stateType) &&
+                method.implementation?.instructions?.any { insn ->
+                    insn.getReference<MethodReference>()?.let {
+                        it.definingClass == stateType && it.name == stateBuild.name
+                    } == true
+                } == true
         } ?: throw PatchException("Story seen store: no single send(state) method")
         mutableClassDefBy(PendingStorySeenStoreFingerprint.classDef).methods
             .first { it.name == send.name && it.parameterTypes == send.parameterTypes }
