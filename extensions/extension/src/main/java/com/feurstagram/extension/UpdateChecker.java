@@ -25,6 +25,11 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.LeadingMarginSpan;
+import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.util.Log;
 import android.view.Gravity;
@@ -824,30 +829,60 @@ public final class UpdateChecker implements Runnable {
             boolean heading = line.startsWith("#");
             while (line.startsWith("#")) line = line.substring(1);
             line = line.trim();
-            if (line.startsWith("- ") || line.startsWith("* ")) {
-                line = "•  " + line.substring(2);
-            }
-            line = stripInline(line);
-            if (line.isEmpty()) continue;
+            boolean bullet = !heading && (line.startsWith("- ") || line.startsWith("* "));
+            if (bullet) line = line.substring(2).trim();
+            String cleaned = stripInline(line, heading);
+            if (cleaned.isEmpty()) continue;
 
             TextView view = new TextView(context);
-            view.setText(line);
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, heading ? 16f : 14f);
             view.setTextColor(heading ? Settings.ON_SURFACE : Settings.ON_SURFACE_VARIANT);
             view.setLineSpacing(0f, 1.15f);
             if (heading) {
                 view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                 view.setLetterSpacing(-0.01f);
+                view.setText(cleaned);
+            } else {
+                view.setText(formatInline(cleaned, bullet,
+                        bullet ? Math.round(view.getPaint().measureText("\u2022  ")) : 0));
             }
-            view.setPadding(0, Settings.dp(context, heading ? 16 : 6), 0, 0);
+            view.setPadding(0, Settings.dp(context, heading ? 16 : (bullet ? 10 : 6)), 0, 0);
             parent.addView(view);
         }
     }
 
+    /** Turn paired {@code **bold**} into bright bold spans and add a hanging indent for bullets. */
+    private static CharSequence formatInline(String text, boolean bullet, int indentPx) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        if (bullet) sb.append("\u2022  ");
+        int i = 0;
+        while (i < text.length()) {
+            if (i + 1 < text.length() && text.charAt(i) == '*' && text.charAt(i + 1) == '*') {
+                int close = text.indexOf("**", i + 2);
+                if (close > i + 2) {
+                    int start = sb.length();
+                    sb.append(text, i + 2, close);
+                    int end = sb.length();
+                    sb.setSpan(new StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new ForegroundColorSpan(Settings.ON_SURFACE), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    i = close + 2;
+                    continue;
+                }
+                i += 2; // stray unmatched "**"
+                continue;
+            }
+            sb.append(text.charAt(i++));
+        }
+        if (bullet && indentPx > 0) {
+            sb.setSpan(new LeadingMarginSpan.Standard(0, indentPx), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return sb;
+    }
+
     /** Drop the inline Markdown syntax that would otherwise show up as noise. */
-    static String stripInline(String line) {
-        String out = line.replace("**", "").replace("`", "")
-                .replaceAll("(?<![\\w*])\\*(\\S(?:.*?\\S)?)\\*(?![\\w*])", "$1");
+    static String stripInline(String line, boolean stripBold) {
+        String out = (stripBold ? line.replace("**", "") : line).replace("`", "")
+                .replaceAll("(?<![\\w*])\\*(?!\\*)(\\S(?:.*?\\S)?)(?<!\\*)\\*(?![\\w*])", "$1");
         // [label](url) -> label
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < out.length(); i++) {

@@ -115,4 +115,11 @@ public class UpdateCheckerLogicTest {
         assertFalse(UpdateChecker.shouldShowStarPrompt(false, true, start, start + 10 * day));
         assertFalse(UpdateChecker.shouldShowStarPrompt(false, false, start, start - day));
     }
+
+    @Test
+    public void stripInlinePreservesBoldWhenRequested() {
+        String raw = "**Lead.** See *italic*, `code`, and [docs](https://example.com).";
+        assertEquals("**Lead.** See italic, code, and docs.", UpdateChecker.stripInline(raw, false));
+        assertEquals("Lead. See italic, code, and docs.", UpdateChecker.stripInline(raw, true));
+    }
 }
