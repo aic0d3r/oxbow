@@ -185,10 +185,10 @@ Piko and HushGram work as toolkits where you pick patches and switch on what you
 | Ghost mode | No | Yes | Yes | **Yes** |
 | Tracker-free links | No | Yes | Yes | **Yes** |
 | Comments off | No | Yes | Yes | **Yes** |
-| Patch in Morphe Manager | No (APKs only) | Yes (`patches-3.11.1.mpp`) | Yes (patch source) | **Yes** (source + `.mpp` per release) |
-| Latest Instagram supported | 456.0 | 456.0 pre-release (452.1 stable) | 456.0 | **458.0** |
+| Patch in Morphe Manager | No (APKs only) | Yes (`patches-3.12.0.mpp`) | Yes (patch source) | **Yes** (source + `.mpp` per release) |
+| Latest Instagram supported | 458.0 | 456.0 | 457.0 | **458.0** |
 
-*Compared from each project's README, patch list, and releases in November 2026. Spot an error? [Open an issue](https://github.com/aic0d3r/oxbow/issues/new/choose).*
+*Compared from each project's README, patch list, and releases in December 2026. Spot an error? [Open an issue](https://github.com/aic0d3r/oxbow/issues/new/choose).*
 
 If Oxbow looks like the setup you wanted, a star on GitHub helps other people find it.
 
