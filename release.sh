@@ -77,8 +77,9 @@ ${CHANGES}
 
 ---
 
-Oxbow for Instagram ${VERSION} (patch bundle ${CURRENT}). Earlier patch bundles for this
-version, and what they changed: [CHANGELOG.md](https://github.com/${REPO}/blob/main/CHANGELOG.md).
+#### Downloads
+
+Oxbow for Instagram ${VERSION} (patch bundle ${CURRENT}). Earlier patch bundles for this version, and what they changed: [CHANGELOG.md](https://github.com/${REPO}/blob/main/CHANGELOG.md).
 
 - **oxbow.apk** replaces Instagram (uninstall Instagram first).
 - **oxbow-clone.apk** installs next to Instagram.
