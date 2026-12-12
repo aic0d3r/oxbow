@@ -619,19 +619,40 @@ public final class UpdateChecker implements Runnable {
                     ViewGroup.LayoutParams.WRAP_CONTENT, 8));
             Settings.boundToFrame(frame, card, scroll);
 
-            Button star = Settings.makeButton(context, "Star on GitHub",
-                    Settings.SURFACE_CONTAINER_HIGH, Settings.ON_SURFACE, true);
-            star.setOnClickListener(v -> {
-                dialog.dismiss();
-                Settings.openUrl(context, Settings.REPO_URL);
-            });
-            card.addView(star, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 20));
+            if (!Config.hasStarredRepo()) {
+                View divider = new View(context);
+                divider.setBackgroundColor(Settings.OUTLINE_VARIANT);
+                card.addView(divider, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                        Settings.dp(context, 1), 16));
 
-            Button done = Settings.makeButton(context, "Got it", Settings.PRIMARY, Settings.ON_PRIMARY, true);
-            done.setOnClickListener(v -> dialog.dismiss());
-            card.addView(done, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 10));
+                TextView pitch = new TextView(context);
+                pitch.setText("Oxbow is free and built in my spare time. A star on GitHub helps keep it going.");
+                Settings.body(pitch);
+                card.addView(pitch, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 12));
+
+                Button star = Settings.makeButton(context, "\u2605 Star on GitHub",
+                        Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                star.setOnClickListener(v -> {
+                    Config.markRepoStarred();
+                    dialog.dismiss();
+                    Settings.openUrl(context, Settings.REPO_URL);
+                });
+                card.addView(star, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 16));
+
+                Button later = Settings.makeButton(context, "Not now",
+                        0, Settings.ON_SURFACE_VARIANT, false);
+                later.setOnClickListener(v -> dialog.dismiss());
+                card.addView(later, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 6));
+            } else {
+                Button done = Settings.makeButton(context, "Got it",
+                        Settings.PRIMARY, Settings.ON_PRIMARY, true);
+                done.setOnClickListener(v -> dialog.dismiss());
+                card.addView(done, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 20));
+            }
 
             dialog.setContentView(frame);
             dialog.setCanceledOnTouchOutside(true);

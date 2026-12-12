@@ -583,6 +583,17 @@ public final class Config {
         prefs.edit().putString("last_seen_version", value).apply();
     }
 
+    public static boolean hasStarredRepo() {
+        SharedPreferences prefs = prefs();
+        return prefs != null && prefs.getBoolean("starred_repo", false);
+    }
+
+    public static void markRepoStarred() {
+        SharedPreferences prefs = prefs();
+        if (prefs == null) return;
+        prefs.edit().putBoolean("starred_repo", true).apply();
+    }
+
     public static void setNeedsRestart() { sNeedsRestart = true; }
 
     public static boolean isRestartPending() { return sNeedsRestart; }
