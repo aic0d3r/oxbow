@@ -521,10 +521,15 @@ public final class UpdateChecker implements Runnable {
 
     // --- "What's new" after an update -------------------------------------------
 
+    private static final long STAR_PROMPT_DELAY_MS = 4L * 24L * 60L * 60L * 1000L;
+    private static final String STAR_PITCH =
+            "Oxbow is free and built in my spare time. A star on GitHub helps keep it going.";
+
     /**
      * Show the release notes of the version that is running, once, the first time
      * the app starts after it changed. A fresh install shows nothing — there is no
-     * "new" to report — it just records where it started from.
+     * "new" to report — it just records where it started from. On a normal launch
+     * four days later, shows a one-time star prompt if the user has not starred yet.
      *
      * Deliberately not gated on the automatic-update-check toggle: that toggle is
      * about being nagged to update, not about being told what an update did.
@@ -537,14 +542,73 @@ public final class UpdateChecker implements Runnable {
         // Patch-only releases keep Instagram's version, so the patch bundle is part of
         // "what changed" too: without it those updates would never show the card.
         final String key = installed + "+" + BuildConfig.BUNDLE_VERSION;
+        long now = System.currentTimeMillis();
+        long firstSeen = Config.getFirstSeenAt();
+        if (firstSeen == 0L) {
+            Config.setFirstSeenAt(now);
+            firstSeen = now;
+        }
         String seen = Config.getLastSeenVersion();
         if (seen == null) {
             Config.setLastSeenVersion(key);
             return;
         }
-        if (seen.equals(key)) return;
+        if (seen.equals(key)) {
+            if (shouldShowStarPrompt(Config.hasStarredRepo(), Config.wasStarPromptShown(), firstSeen, now)) {
+                Config.markStarPromptShown();
+                new Handler(Looper.getMainLooper()).post(() -> showStarPrompt(context));
+            }
+            return;
+        }
         new Thread(() -> loadNotes(context, "v" + installed.replace('.', '-'), installed, key),
                 "feurstagram-whatsnew").start();
+    }
+
+    static boolean shouldShowStarPrompt(boolean starred, boolean shown, long firstSeenAt, long nowMs) {
+        return !starred && !shown && firstSeenAt > 0L && nowMs - firstSeenAt >= STAR_PROMPT_DELAY_MS;
+    }
+
+    static void showStarPrompt(Context context) {
+        try {
+            Dialog dialog = new Dialog(context);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+            FrameLayout frame = Settings.cardFrame(context);
+            LinearLayout card = Settings.addCard(context, frame);
+
+            TextView title = new TextView(context);
+            title.setText("Enjoying Oxbow?");
+            Settings.titleLarge(title);
+            card.addView(title);
+
+            TextView body = new TextView(context);
+            body.setText(STAR_PITCH);
+            Settings.body(body);
+            card.addView(body, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 8));
+
+            Button star = Settings.makeButton(context, "\u2605 Star on GitHub",
+                    Settings.PRIMARY, Settings.ON_PRIMARY, true);
+            star.setOnClickListener(v -> {
+                Config.markRepoStarred();
+                dialog.dismiss();
+                Settings.openUrl(context, Settings.REPO_URL);
+            });
+            card.addView(star, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 20));
+
+            Button later = Settings.makeButton(context, "Not now",
+                    0, Settings.ON_SURFACE_VARIANT, false);
+            later.setOnClickListener(v -> dialog.dismiss());
+            card.addView(later, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 6));
+
+            dialog.setContentView(frame);
+            dialog.setCanceledOnTouchOutside(true);
+            Settings.styleWindow(dialog, 0, 0.6f);
+            dialog.show();
+        } catch (Throwable ignored) {
+        }
     }
 
     /**
@@ -626,7 +690,7 @@ public final class UpdateChecker implements Runnable {
                         Settings.dp(context, 1), 16));
 
                 TextView pitch = new TextView(context);
-                pitch.setText("Oxbow is free and built in my spare time. A star on GitHub helps keep it going.");
+                pitch.setText(STAR_PITCH);
                 Settings.body(pitch);
                 card.addView(pitch, marginParams(context, ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT, 12));

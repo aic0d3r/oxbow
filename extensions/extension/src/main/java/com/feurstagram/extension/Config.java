@@ -651,6 +651,28 @@ public final class Config {
         prefs.edit().putBoolean("starred_repo", true).apply();
     }
 
+    public static long getFirstSeenAt() {
+        SharedPreferences prefs = prefs();
+        return prefs == null ? 0L : prefs.getLong("first_seen_at", 0L);
+    }
+
+    public static void setFirstSeenAt(long timestampMs) {
+        SharedPreferences prefs = prefs();
+        if (prefs == null || timestampMs <= 0L) return;
+        prefs.edit().putLong("first_seen_at", timestampMs).apply();
+    }
+
+    public static boolean wasStarPromptShown() {
+        SharedPreferences prefs = prefs();
+        return prefs != null && prefs.getBoolean("star_prompt_shown", false);
+    }
+
+    public static void markStarPromptShown() {
+        SharedPreferences prefs = prefs();
+        if (prefs == null) return;
+        prefs.edit().putBoolean("star_prompt_shown", true).apply();
+    }
+
     public static void setNeedsRestart() { sNeedsRestart = true; }
 
     public static boolean isRestartPending() { return sNeedsRestart; }
