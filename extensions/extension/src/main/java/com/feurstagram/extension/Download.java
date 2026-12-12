@@ -139,22 +139,39 @@ public final class Download {
         return "Download";
     }
 
+    private static final String MARK_SEEN_LABEL = "Mark as seen";
+
     private static boolean isStoryLabel(CharSequence label) {
         return label != null && storyLabel().contentEquals(label);
     }
 
-    /** Hook: appends our label to a story menu's label list. */
-    public static CharSequence[] addStoryItem(CharSequence[] labels) {
-        if (labels == null || !Config.isDownloadEnabled()) return labels;
-        for (CharSequence l : labels) if (isStoryLabel(l)) return labels;
+    private static boolean isMarkSeenLabel(CharSequence label) {
+        return label != null && MARK_SEEN_LABEL.contentEquals(label);
+    }
+
+    private static CharSequence[] appendStoryLabel(CharSequence[] labels, CharSequence item) {
+        String text = item.toString();
+        for (CharSequence l : labels) if (l != null && text.contentEquals(l)) return labels;
         CharSequence[] out = java.util.Arrays.copyOf(labels, labels.length + 1);
-        out[labels.length] = storyLabel();
+        out[labels.length] = item;
         return out;
     }
 
-    /** Hook: Instagram's native download icon for our row, 0 to let Instagram decide. */
+    /** Hook: appends our labels to a story menu's label list. */
+    public static CharSequence[] addStoryItem(CharSequence[] labels) {
+        if (labels == null) return null;
+        if (Config.isDownloadEnabled()) labels = appendStoryLabel(labels, storyLabel());
+        if (Config.isStorySeenHidden() && Config.canSendStorySeen()) {
+            labels = appendStoryLabel(labels, MARK_SEEN_LABEL);
+        }
+        return labels;
+    }
+
+    /** Hook: Instagram's native icon for our rows, 0 to let Instagram decide. */
     public static int storyIcon(CharSequence label) {
-        return isStoryLabel(label) ? iconOf("DOWNLOAD") : 0;
+        if (isStoryLabel(label)) return iconOf("DOWNLOAD");
+        if (isMarkSeenLabel(label)) return iconOf("SEE_MORE");
+        return 0;
     }
 
     private static int iconOf(String name) {
@@ -170,6 +187,10 @@ public final class Download {
 
     /** Hook: true when the tapped story row is ours (then it is handled here). */
     public static boolean storyClick(Object helper, CharSequence label) {
+        if (isMarkSeenLabel(label)) {
+            markStorySeen(helper);
+            return true;
+        }
         if (!isStoryLabel(label)) return false;
         Context context = null;
         Object media = null;
@@ -198,6 +219,92 @@ public final class Download {
         if (media == null) toast(context, "Couldn't download this story");
         else download(context, media, -1);
         return true;
+    }
+
+    private static void markStorySeen(Object helper) {
+        Context context = null;
+        Object session = null;
+        Object item = null;
+        try {
+            for (Field f : helper.getClass().getDeclaredFields()) {
+                f.setAccessible(true);
+                String type = f.getType().getName();
+                if (context == null && android.app.Activity.class.isAssignableFrom(f.getType())) {
+                    context = (Context) f.get(helper);
+                } else if (session == null && type.equals("com.instagram.common.session.UserSession")) {
+                    session = f.get(helper);
+                } else if (item == null && type.equals("com.instagram.model.reels.ReelItem")) {
+                    item = f.get(helper);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "story mark-as-seen lookup failed", t);
+        }
+        if (context == null) context = Config.getAppContext();
+        if (session == null || item == null) {
+            toast(context, "Couldn't mark this story as seen");
+            return;
+        }
+        boolean sent = false;
+        try {
+            Object media = null;
+            String itemId = null;
+            try {
+                Object id = item.getClass().getMethod("getId").invoke(item);
+                if (id instanceof String) itemId = (String) id;
+            } catch (Throwable ignored) {}
+            String reelId = null;
+            String ownerId = null;
+            String mediaClass = mediaClassName();
+            for (Field f : item.getClass().getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isFinal(f.getModifiers())) continue;
+                f.setAccessible(true);
+                String type = f.getType().getName();
+                if (media == null && type.equals(mediaClass)) {
+                    media = f.get(item);
+                } else if (ownerId == null && type.equals("com.instagram.user.model.User")) {
+                    Object user = f.get(item);
+                    if (user != null) {
+                        try {
+                            Object uid = user.getClass().getMethod("getId").invoke(user);
+                            if (uid instanceof String && !((String) uid).isEmpty()) ownerId = (String) uid;
+                        } catch (Throwable ignored) {}
+                    }
+                } else if (reelId == null && type.equals("java.lang.String")) {
+                    Object s = f.get(item);
+                    if (s instanceof String && !((String) s).isEmpty() && !s.equals(itemId)) {
+                        reelId = (String) s;
+                    }
+                }
+            }
+            String mediaId = itemId;
+            long takenAt = 0L;
+            if (media != null) {
+                Node root = Node.of(media);
+                if (root != null) {
+                    String id = root.string("id");
+                    if (id == null || id.isEmpty()) id = root.string("pk");
+                    if (id != null && !id.isEmpty()) mediaId = id;
+                    if (ownerId == null) {
+                        Node user = root.tree("user");
+                        if (user != null) {
+                            ownerId = user.string("pk");
+                            if (ownerId == null || ownerId.isEmpty()) ownerId = user.string("id");
+                        }
+                    }
+                    takenAt = root.longValue("taken_at");
+                }
+            }
+            if (ownerId == null && mediaId != null) {
+                int sep = mediaId.indexOf('_');
+                if (sep > 0 && sep + 1 < mediaId.length()) ownerId = mediaId.substring(sep + 1);
+            }
+            if (reelId == null || reelId.isEmpty()) reelId = ownerId;
+            sent = Config.markStorySeen(session, reelId, mediaId, ownerId, takenAt);
+        } catch (Throwable t) {
+            Log.w(TAG, "story mark-as-seen failed", t);
+        }
+        toast(context, sent ? "Marked as seen" : "Couldn't mark this story as seen");
     }
 
     /** Hook: true when the tapped overflow option is Instagram's native DOWNLOAD. */
@@ -652,6 +759,11 @@ public final class Download {
         int integer(String field) {
             Object o = call("getOptionalIntValueNative", "getOptionalIntValueByHashCode", field, false);
             return o instanceof Integer ? (Integer) o : 0;
+        }
+
+        long longValue(String field) {
+            Object o = call("getOptionalLongValueNative", "getOptionalTimeValueByHashCode", field, false);
+            return o instanceof Number ? ((Number) o).longValue() : 0L;
         }
     }
 

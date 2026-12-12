@@ -137,7 +137,9 @@ public final class Block {
         if (path == null) return;
 
         boolean telemetry = isTelemetry(path);
-        boolean storySeen = !telemetry && Config.isStorySeenHidden() && path.contains("/api/v2/media/seen/");
+        boolean storySeen = !telemetry && Config.isStorySeenHidden()
+                && path.contains("/api/v2/media/seen/")
+                && !Config.consumeStorySeenPermit();
         boolean comments = Config.isCommentsBlocked() && isCommentList(path);
         boolean chaining = Config.isEndlessScrollBlocked()
                 && (path.contains("/discover/chaining_experience_feed/")

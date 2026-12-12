@@ -114,4 +114,14 @@ public class BlockTest {
             assertEquals("Blocked by Oxbow", e.getMessage());
         }
     }
+
+    @Test
+    public void storySeenPermitIsSingleUseAndExpires() {
+        assertFalse(Config.consumeStorySeenPermit(1_000L));
+        Config.grantStorySeenPermit(1_000L);
+        assertTrue(Config.consumeStorySeenPermit(2_000L));
+        assertFalse("permit must be consumed on first use", Config.consumeStorySeenPermit(2_000L));
+        Config.grantStorySeenPermit(1_000L);
+        assertFalse("expired permit must not pass", Config.consumeStorySeenPermit(20_000_000_000L));
+    }
 }
